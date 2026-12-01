@@ -3,7 +3,9 @@ package org.t246osslab.easybuggy.troubles;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -16,6 +18,12 @@ import org.t246osslab.easybuggy.core.servlets.AbstractServlet;
 @WebServlet(urlPatterns = { "/netsocketleak" })
 public class NetworkSocketLeakServlet extends AbstractServlet {
 
+    private static final Set<String> ALLOWED_PING_URLS = new HashSet<String>();
+    static {
+        ALLOWED_PING_URLS.add("http://localhost:8080/ping");
+        ALLOWED_PING_URLS.add("http://127.0.0.1:8080/ping");
+    }
+
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
 
@@ -24,11 +32,16 @@ public class NetworkSocketLeakServlet extends AbstractServlet {
         StringBuilder bodyHtml = new StringBuilder();
         Locale locale = req.getLocale();
         try {
+            String defaultPingURL = req.getScheme() + "://" + req.getServerName() + ":" + req.getServerPort() + "/ping";
             String pingURL = req.getParameter("pingurl");
-            if (pingURL == null) {
-                pingURL = req.getScheme() + "://" + req.getServerName() + ":" + req.getServerPort() + "/ping";
+            String safePingURL = defaultPingURL;
+            if (pingURL != null) {
+                if (!ALLOWED_PING_URLS.contains(pingURL)) {
+                    throw new IllegalArgumentException("Invalid ping URL.");
+                }
+                safePingURL = pingURL;
             }
-            url = new URL(pingURL);
+            url = new URL(safePingURL);
 
             long start = System.currentTimeMillis();
             connection = (HttpURLConnection) url.openConnection();
@@ -39,7 +52,7 @@ public class NetworkSocketLeakServlet extends AbstractServlet {
             bodyHtml.append("<p>"+getMsg("description.response.time", req.getLocale())+"</p>");
             bodyHtml.append("<table class=\"table table-striped table-bordered table-hover\" style=\"font-size:small;\">");
             bodyHtml.append("<tr><td>" + getMsg("label.ping.url", locale) + "</td>");
-            bodyHtml.append("<td>" + pingURL + "</td></tr>");
+            bodyHtml.append("<td>" + safePingURL + "</td></tr>");
             bodyHtml.append("<tr><td>" + getMsg("label.response.code", req.getLocale()) + "</td>");
             bodyHtml.append("<td>" + responseCode + "</td></tr>");
             bodyHtml.append("<tr><td>" + getMsg("label.response.time", locale) + "</td>");
